@@ -1,7 +1,8 @@
 #include "engine.hpp"
 #include <iomanip>
 #include <iostream>
-#include <vector>
+#include <mutex>
+#include <thread>
 
 static void PrintSnapshot(const OrderBookSnapshot &snapshot) {
   std::cout << "Order book snapshot (total orders=" << snapshot.totalOrderCount_
@@ -31,40 +32,45 @@ int main() {
   TradingEngine engine;
   engine.Start();
 
-  std::vector<OrderResponse> results;
+  std::mutex printMutex;
 
   auto submitMarketActivity = [&](ClientId clientId, Price basePrice) {
-    results.push_back(engine.SubmitNewOrder(clientId, OrderType::GoodTillCancel,
-                                           basePrice, 15, Side::Buy));
-    results.push_back(engine.SubmitNewOrder(clientId, OrderType::FillAndKill,
-                                           basePrice + 5, 10, Side::Sell));
-    results.push_back(engine.SubmitNewOrder(clientId, OrderType::MarketOrder,
-                                           Constants::InvalidPrice, 12,
-                                           Side::Sell));
+    OrderResponse r1 = engine.SubmitNewOrder(clientId, OrderType::GoodTillCancel,
+                                             basePrice, 15, Side::Buy);
+    OrderResponse r2 = engine.SubmitNewOrder(clientId, OrderType::FillAndKill,
+                                             basePrice + 5, 10, Side::Sell);
+    OrderResponse r3 = engine.SubmitNewOrder(clientId, OrderType::MarketOrder,
+                                             Constants::InvalidPrice, 12,
+                                             Side::Sell);
+    std::lock_guard<std::mutex> lock(printMutex);
+    r1.Print();
+    r2.Print();
+    r3.Print();
   };
 
-  submitMarketActivity(1u, Price{10});
-  submitMarketActivity(2u, Price{11});
+  std::thread client1(submitMarketActivity, 1u, Price{10});
+  std::thread client2(submitMarketActivity, 2u, Price{11});
 
-  auto persistentResponse = engine.SubmitNewOrder(3u, OrderType::GoodTillCancel,
-                                                    Price{1}, 20, Side::Buy);
-  std::cout << "Persistent order response:\n";
-  persistentResponse.Print();
+  std::thread client3([&]() {
+    OrderResponse persistentResponse = engine.SubmitNewOrder(
+        3u, OrderType::GoodTillCancel, Price{1}, 20, Side::Buy);
+    OrderResponse modifyResponse = engine.SubmitModifyOrder(
+        persistentResponse.clientId_, persistentResponse.orderId_, Price{5}, 20,
+        Side::Buy);
+    OrderResponse cancelResponse = engine.SubmitCancelOrder(
+        persistentResponse.clientId_, persistentResponse.orderId_);
+    std::lock_guard<std::mutex> lock(printMutex);
+    std::cout << "Persistent order response:\n";
+    persistentResponse.Print();
+    std::cout << "Modify response:\n";
+    modifyResponse.Print();
+    std::cout << "Cancel response:\n";
+    cancelResponse.Print();
+  });
 
-  auto modifyResponse = engine.SubmitModifyOrder(
-      persistentResponse.clientId_, persistentResponse.orderId_, Price{5}, 20,
-      Side::Buy);
-  std::cout << "Modify response:\n";
-  modifyResponse.Print();
-
-  auto cancelResponse = engine.SubmitCancelOrder(persistentResponse.clientId_,
-                                                 persistentResponse.orderId_);
-  std::cout << "Cancel response:\n";
-  cancelResponse.Print();
-
-  for (auto &result : results) {
-    result.Print();
-  }
+  client1.join();
+  client2.join();
+  client3.join();
 
   engine.Stop();
 

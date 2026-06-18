@@ -2,9 +2,9 @@
 #include <iomanip>
 #include <iostream>
 
-void add_order(OrderBook &ob, Price price, Quantity quantity, Side side) {
+void add_order(OrderBook &ob, ClientId clientId, Price price, Quantity quantity, Side side) {
   static int i = 0;
-  OrderPointer ptr = std::make_shared<Order>(i++, price, quantity, side,
+  OrderPointer ptr = std::make_shared<Order>(i++, clientId, price, quantity, side,
                                              OrderType::GoodTillCancel);
   auto trades = ob.AddOrder(ptr);
 }

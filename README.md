@@ -24,8 +24,7 @@ This project demonstrates a production-grade order book architecture suitable fo
 
 ### Design Principles
 
-- **Thread safety**: Single-writer pattern with producer-consumer isolation for concurrent processing
-- **Data integrity**: Client ownership prevents unwanted order modifications or cancellations
+- **Thread safety**: Single-writer pattern with producer-consumer isolation for concurrent processing- **Background worker**: `TradingEngine` uses a dedicated worker thread that consumes `OrderRequest` objects from an SPSC queue- **Data integrity**: Client ownership prevents unwanted order modifications or cancellations
 - **Transparency**: Every order operation returns a detailed execution response
 - **Performance**: Minimal locking overhead, designed for low-latency environments
 
@@ -102,7 +101,7 @@ make clean        # Clean build artifacts
 
 ### Concurrency Model
 
-Orders are submitted to the engine, which processes them sequentially through a single orderbook instance. This single-writer pattern eliminates contention while supporting multiple client threads. The queue abstraction allows for future extension to async processing if needed.
+Orders are submitted to the engine from multiple client threads, then queued as `OrderRequest` objects. A dedicated background worker thread consumes the queue and processes the orderbook sequentially, preserving correctness while allowing concurrent client submissions.
 
 ### Matching Logic
 
